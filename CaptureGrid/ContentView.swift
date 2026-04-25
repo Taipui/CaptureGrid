@@ -6,6 +6,8 @@
 //
 
 import SwiftUI
+import Foundation
+import ZIPFoundation
 
 struct ContentView: View {
     @StateObject private var viewModel = ManualRAWCameraViewModel()
@@ -196,9 +198,13 @@ struct ContentView: View {
             .disabled(!viewModel.canCaptureRAW)
             
             Button {
-                guard let path = viewModel.lastSavedPath else { return }
-                exportURL = URL(fileURLWithPath: path)
-                isShowingShareSheet = exportURL != nil
+                do {
+                    let zipURL = try makeZip(from: viewModel.savedCaptureURLs)
+                    exportURL = zipURL
+                    isShowingShareSheet = true
+                } catch {
+                    viewModel.errorMessage = error.localizedDescription
+                }
             } label: {
                 HStack {
                     Spacer()
@@ -225,4 +231,46 @@ struct ContentView: View {
         .padding(16)
         .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
+}
+
+enum ExportZipError: LocalizedError {
+    case emptyInput
+    case cannotCreateArchive
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyInput:
+            return "ZIP化する画像がありません。"
+        case .cannotCreateArchive:
+            return "ZIPファイルを作成できませんでした。"
+        }
+    }
+}
+
+func makeZip(from urls: [URL]) throws -> URL {
+    guard !urls.isEmpty else {
+        throw ExportZipError.emptyInput
+    }
+
+    let fileManager = FileManager.default
+    let zipURL = fileManager.temporaryDirectory
+        .appendingPathComponent("CaptureGrid-\(UUID().uuidString).zip")
+
+    if fileManager.fileExists(atPath: zipURL.path) {
+        try fileManager.removeItem(at: zipURL)
+    }
+
+    guard let archive = Archive(url: zipURL, accessMode: .create) else {
+        throw ExportZipError.cannotCreateArchive
+    }
+
+    for url in urls {
+        let entryName = url.lastPathComponent
+        try archive.addEntry(
+            with: entryName,
+            relativeTo: url.deletingLastPathComponent()
+        )
+    }
+
+    return zipURL
 }

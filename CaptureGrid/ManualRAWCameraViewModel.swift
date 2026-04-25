@@ -54,6 +54,7 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     @Published var selectedResolutionID: String = ""
     @Published var lastCaptureSummary: String?
     @Published var lastSavedPath: String?
+    @Published var savedCaptureURLs: [URL] = []
     @Published var errorMessage: String?
     @Published var savedFilename: String = ""
     @Published private(set) var sessionStatusTitle = "Initializing camera"
@@ -409,6 +410,7 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
                 Task { @MainActor in
                     self.lastCaptureSummary = "DNG を保存しました。"
                     self.lastSavedPath = dngURL.path
+                    self.savedCaptureURLs.append(dngURL)
                     self.isCapturing = false
                 }
             } catch {
