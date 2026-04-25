@@ -393,23 +393,11 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         }
 
         let dngURL = directory.appendingPathComponent("\(baseName).dng")
-        let jsonURL = directory.appendingPathComponent("\(baseName).json")
         
         savedFilename = "\(baseName).dng"
 
         let calibrationMatrix = photo.cameraCalibrationData?.intrinsicMatrix ?? latestIntrinsicMatrix
         let referenceDimensions = photo.cameraCalibrationData?.intrinsicMatrixReferenceDimensions ?? latestIntrinsicReferenceDimensions
-
-        let metadata = SavedCaptureMetadata(
-            capturedAt: timestamp,
-            rawFilename: dngURL.lastPathComponent,
-            iso: Float(iso),
-            exposureSeconds: shutterSeconds,
-            lensPosition: Float(lensPosition),
-            photoDimensions: [photo.resolvedSettings.photoDimensions.width, photo.resolvedSettings.photoDimensions.height],
-            intrinsicMatrix: calibrationMatrix.map(intrinsicsArray(from:)) ?? [],
-            intrinsicReferenceDimensions: referenceDimensions.map { [Double($0.width), Double($0.height)] }
-        )
 
         fileWriteQueue.async { [weak self] in
             guard let self else { return }
@@ -417,11 +405,9 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try data.write(to: dngURL, options: [.atomic])
-                let jsonData = try JSONEncoder.prettyPrinted.encode(metadata)
-                try jsonData.write(to: jsonURL, options: [.atomic])
 
                 Task { @MainActor in
-                    self.lastCaptureSummary = "DNG と JSON を保存しました。"
+                    self.lastCaptureSummary = "DNG を保存しました。"
                     self.lastSavedPath = dngURL.path
                     self.isCapturing = false
                 }
@@ -502,13 +488,5 @@ private enum CameraSetupError: LocalizedError {
         case .cannotAddVideoOutput:
             "ビデオ出力をセッションへ追加できません。"
         }
-    }
-}
-
-private extension JSONEncoder {
-    static var prettyPrinted: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return encoder
     }
 }
