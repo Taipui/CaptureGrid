@@ -5,30 +5,54 @@
 //  Created by Apple on 2026/04/21.
 //
 
-import SwiftUI
 import Foundation
+import CoreMedia
+import SwiftUI
 import ZIPFoundation
 
 struct ContentView: View {
     @StateObject private var viewModel = ManualRAWCameraViewModel()
     @State private var isShowingShareSheet = false
     @State private var exportURL: URL?
-    
+    @State private var isSetPanelVisible = false
+    @State private var isStatusPanelVisible = true
+
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    previewSection
-                    statusSection
-                    resolutionSection
-                    exposureSection
-                    focusSection
-                    captureSection
+            ZStack {
+                previewSection
+                    .ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    Spacer()
+
+                    if !isSetPanelVisible && isStatusPanelVisible {
+                        compactInfoPanel
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 14)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+
+                    bottomControlSection
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
                 }
-                .padding(20)
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("CaptureGrid")
+            .background(.black)
+            .toolbar(.hidden, for: .navigationBar)
+            // Keep the top HUD below the notch / Dynamic Island by attaching it to the top safe area.
+            .safeAreaInset(edge: .top) {
+                VStack(spacing: 18) {
+                    topBar
+                    
+                    HStack {
+                        Spacer()
+                        sideBar
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
         }
         .task {
             await viewModel.handleViewAppeared()
@@ -41,66 +65,149 @@ struct ContentView: View {
     }
 
     private var previewSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("RAW Preview")
-                .font(.headline)
-
+        ZStack {
             CameraPreviewView(session: viewModel.captureSession)
-                .frame(height: 320)
-                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(viewModel.sessionStatusTitle)
-                            .font(.subheadline.weight(.semibold))
-                        Text(viewModel.sessionStatusDetail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.ultraThinMaterial)
+                .ignoresSafeArea()
+                .overlay {
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.55), .clear, Color.black.opacity(0.65)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 }
+
+            VStack {
+                Spacer()
+
+                if isSetPanelVisible {
+                    setPanel
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 132)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
         }
     }
 
-    private var statusSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Capture Status")
-                .font(.headline)
+    private var topBar: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(viewModel.selectedResolutionLabel) (RAW)")
+                    .font(.system(.footnote, design: .monospaced, weight: .semibold))
+                    .foregroundStyle(.green)
 
-            LabeledContent("RAW") {
-                Text(viewModel.rawSupportLabel)
-                    .foregroundStyle(viewModel.isRAWCaptureSupported ? .green : .orange)
+                Text(viewModel.selectedFormatLabel)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.8))
+                    .lineLimit(2)
             }
 
-            LabeledContent("Intrinsics") {
-                Text(viewModel.intrinsicsLabel)
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 6) {
+                Text(viewModel.sessionStatusTitle)
+                    .font(.caption.weight(.semibold))
+                Text(viewModel.sessionStatusDetail)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.75))
                     .multilineTextAlignment(.trailing)
             }
-
-            if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
         }
-        .padding(16)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+        }
+        .foregroundStyle(.white)
     }
 
-    private var resolutionSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Resolution")
-                .font(.headline)
+    private var sideBar: some View {
+        VStack(spacing: 14) {
+            sideButton(title: "GRID", systemImage: "square.grid.3x3") {}
+            sideButton(
+                title: "INFO",
+                systemImage: isStatusPanelVisible ? "info.circle.fill" : "info.circle",
+                isActive: isStatusPanelVisible
+            ) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    let nextIsStatusPanelVisible = !isStatusPanelVisible
+                    isStatusPanelVisible = nextIsStatusPanelVisible
+                    if nextIsStatusPanelVisible {
+                        isSetPanelVisible = false
+                    }
+                }
+            }
+            sideButton(title: "LOCK", systemImage: "lock") {
+                viewModel.lockFocusToFurthestDistance()
+            }
+            sideButton(
+                title: "SET",
+                systemImage: "slider.horizontal.3",
+                isActive: isSetPanelVisible
+            ) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    let nextIsSetPanelVisible = !isSetPanelVisible
+                    isSetPanelVisible = nextIsSetPanelVisible
+                    if nextIsSetPanelVisible {
+                        isStatusPanelVisible = false
+                    }
+                }
+            }
+        }
+    }
 
-            if viewModel.resolutionOptions.isEmpty {
-                Text("RAW対応フォーマットの解像度を取得中です。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            } else {
-                Picker("Photo Size", selection: $viewModel.selectedResolutionID) {
+    private func sideButton(
+        title: String,
+        systemImage: String,
+        isActive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(.headline)
+                Text(title)
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.5)
+            }
+            .foregroundStyle(isActive ? Color.accentColor : .white)
+            .frame(width: 56, height: 56)
+            .background(Color.black.opacity(0.52))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(isActive ? Color.accentColor : .white.opacity(0.12), lineWidth: 1)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var setPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("SET")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+
+            controlBlock(title: "ACTIVE FORMAT", value: formatValueLabel) {
+                Picker("Active Format", selection: $viewModel.selectedFormatID) {
+                    ForEach(viewModel.formatOptions) { option in
+                        Text(option.label)
+                            .tag(option.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: viewModel.selectedFormatID) { _, newValue in
+                    viewModel.selectFormat(id: newValue)
+                }
+            }
+
+            controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
+                Picker("Resolution", selection: $viewModel.selectedResolutionID) {
                     ForEach(viewModel.resolutionOptions) { option in
-                        Text(option.label).tag(option.id)
+                        Text(option.label)
+                            .tag(option.id)
                     }
                 }
                 .pickerStyle(.menu)
@@ -108,95 +215,23 @@ struct ContentView: View {
                     viewModel.selectResolution(id: newValue)
                 }
             }
-        }
-        .padding(16)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
 
-    private var exposureSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Manual Exposure")
-                .font(.headline)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("ISO")
-                    Spacer()
-                    Text(viewModel.isoLabel)
-                        .foregroundStyle(.secondary)
-                }
-
+            controlBlock(title: "ISO", value: viewModel.isoLabel) {
                 Slider(value: $viewModel.iso, in: viewModel.isoRange)
+                    .tint(.accentColor)
                     .onChange(of: viewModel.iso) { _, value in
                         viewModel.updateISO(value)
                     }
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Shutter")
-                    Spacer()
-                    Text(viewModel.shutterLabel)
-                        .foregroundStyle(.secondary)
-                }
-
+            controlBlock(title: "SHUTTER SPEED", value: viewModel.shutterLabel) {
                 Slider(value: $viewModel.shutterSeconds, in: viewModel.shutterRange)
+                    .tint(.accentColor)
                     .onChange(of: viewModel.shutterSeconds) { _, value in
                         viewModel.updateShutterSeconds(value)
                     }
             }
-        }
-        .padding(16)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
 
-    private var focusSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Focus Lock")
-                    .font(.headline)
-                Spacer()
-                Button("Furthest") {
-                    viewModel.lockFocusToFurthestDistance()
-                }
-                .buttonStyle(.bordered)
-            }
-
-            HStack {
-                Text("Lens")
-                Spacer()
-                Text(viewModel.focusLabel)
-                    .foregroundStyle(.secondary)
-            }
-
-            Slider(value: $viewModel.lensPosition, in: 0...1)
-                .onChange(of: viewModel.lensPosition) { _, value in
-                    viewModel.updateLensPosition(value)
-                }
-
-            Text("AVFoundationでは `1.0` が最遠ですが、厳密な無限遠ではありません。")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-        }
-        .padding(16)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-    }
-
-    private var captureSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Button {
-                viewModel.captureRAWPhoto()
-            } label: {
-                HStack {
-                    Spacer()
-                    Text(viewModel.isCapturing ? "Capturing..." : "Capture DNG")
-                        .fontWeight(.semibold)
-                    Spacer()
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(!viewModel.canCaptureRAW)
-            
             Button {
                 do {
                     let zipURL = try makeZip(from: viewModel.savedCaptureURLs)
@@ -207,29 +242,146 @@ struct ContentView: View {
                 }
             } label: {
                 HStack {
-                    Spacer()
-                    Text("Export DNG")
+                    Image(systemName: "archivebox")
+                    Text("ZIP EXPORT")
                         .fontWeight(.semibold)
                     Spacer()
+                    Text("\(viewModel.savedCaptureURLs.count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
                 }
+                .padding(.vertical, 10)
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(viewModel.lastCaptureSummary == nil)
+            .buttonStyle(.bordered)
+            .disabled(viewModel.savedCaptureURLs.isEmpty)
+        }
+        .padding(18)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
 
-            if let summary = viewModel.lastCaptureSummary {
-                Text(summary)
-                    .font(.footnote)
-            }
-
-            if let path = viewModel.lastSavedPath {
-                Text(path)
-                    .font(.caption)
+    private func controlBlock<Content: View>(
+        title: String,
+        value: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                Spacer()
+                Text(value)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+            }
+
+            content()
+        }
+    }
+
+    private var formatValueLabel: String {
+        guard let selected = viewModel.formatOptions.first(where: { $0.id == viewModel.selectedFormatID }) else {
+            return "No active format"
+        }
+        return "\(selected.videoDimensions.width)x\(selected.videoDimensions.height)"
+    }
+
+    private var compactInfoPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Capture Status")
+                        .font(.headline)
+                    Text(viewModel.rawSupportLabel)
+                        .font(.caption)
+                        .foregroundStyle(viewModel.isRAWCaptureSupported ? .green : .orange)
+                }
+
+                Spacer()
+
+                Button("Furthest") {
+                    viewModel.lockFocusToFurthestDistance()
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+            }
+
+            LabeledContent("Intrinsics") {
+                Text(viewModel.intrinsicsLabel)
+                    .font(.caption)
+                    .multilineTextAlignment(.trailing)
+            }
+
+            LabeledContent("Saved") {
+                Text("\(viewModel.savedCaptureURLs.count) captures")
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Lens Position")
+                    Spacer()
+                    Text(viewModel.focusLabel)
+                        .foregroundStyle(.secondary)
+                }
+
+                Slider(value: $viewModel.lensPosition, in: 0...1)
+                    .tint(.white)
+                    .onChange(of: viewModel.lensPosition) { _, value in
+                        viewModel.updateLensPosition(value)
+                    }
+            }
+
+            if let errorMessage = viewModel.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
             }
         }
         .padding(16)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+        }
+        .foregroundStyle(.white)
+    }
+
+    private var bottomControlSection: some View {
+        HStack(spacing: 16) {
+            Spacer(minLength: 0)
+
+            Button {
+                viewModel.captureRAWPhoto()
+            } label: {
+                ZStack {
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 78, height: 78)
+                    Circle()
+                        .stroke(.white.opacity(0.35), lineWidth: 6)
+                        .frame(width: 88, height: 88)
+
+                    if viewModel.isCapturing {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(.red)
+                            .frame(width: 28, height: 28)
+                    } else {
+                        Circle()
+                            .stroke(.black, lineWidth: 2)
+                            .frame(width: 62, height: 62)
+                    }
+                }
+                .frame(width: 120, height: 92)
+            }
+            .buttonStyle(.plain)
+            .disabled(!viewModel.canCaptureRAW)
+
+            Spacer(minLength: 0)
+        }
+        .padding(16)
     }
 }
 
@@ -260,14 +412,16 @@ func makeZip(from urls: [URL]) throws -> URL {
         try fileManager.removeItem(at: zipURL)
     }
 
-    guard let archive = Archive(url: zipURL, accessMode: .create) else {
+    let archive: Archive
+    do {
+        archive = try Archive(url: zipURL, accessMode: .create)
+    } catch {
         throw ExportZipError.cannotCreateArchive
     }
 
     for url in urls {
-        let entryName = url.lastPathComponent
         try archive.addEntry(
-            with: entryName,
+            with: url.lastPathComponent,
             relativeTo: url.deletingLastPathComponent()
         )
     }
