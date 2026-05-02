@@ -15,8 +15,9 @@ struct ContentView: View {
     @State private var isShowingShareSheet = false
     @State private var exportURL: URL?
     @State private var isGridVisible = false
+    @State private var isStatusPanelVisible = false
+    @State private var isCorrectionLocked = true
     @State private var isSetPanelVisible = false
-    @State private var isStatusPanelVisible = true
 
     var body: some View {
         NavigationStack {
@@ -153,8 +154,15 @@ struct ContentView: View {
                     }
                 }
             }
-            sideButton(title: "LOCK", systemImage: "lock") {
-                viewModel.lockFocusToFurthestDistance()
+            sideButton(
+                title: "LOCK",
+                systemImage: "lock",
+                isActive: isCorrectionLocked
+            ) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    isCorrectionLocked.toggle()
+                    viewModel.setCorrectionLockEnabled(isCorrectionLocked)
+                }
             }
             sideButton(
                 title: "SET",
@@ -260,6 +268,7 @@ struct ContentView: View {
                     .onChange(of: viewModel.iso) { _, value in
                         viewModel.updateISO(value)
                     }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
             }
 
             controlBlock(title: "SHUTTER SPEED", value: viewModel.shutterLabel) {
@@ -268,6 +277,7 @@ struct ContentView: View {
                     .onChange(of: viewModel.shutterSeconds) { _, value in
                         viewModel.updateShutterSeconds(value)
                     }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
             }
 
             Button {
@@ -344,6 +354,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)
+                .disabled(!viewModel.isCorrectionLockEnabled)
             }
 
             LabeledContent("Intrinsics") {
@@ -354,6 +365,11 @@ struct ContentView: View {
 
             LabeledContent("Saved") {
                 Text("\(viewModel.savedCaptureURLs.count) captures")
+                    .foregroundStyle(.secondary)
+            }
+
+            LabeledContent("Focus Mode") {
+                Text(viewModel.focusModeLabel)
                     .foregroundStyle(.secondary)
             }
 
@@ -370,6 +386,7 @@ struct ContentView: View {
                     .onChange(of: viewModel.lensPosition) { _, value in
                         viewModel.updateLensPosition(value)
                     }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
             }
 
             if let errorMessage = viewModel.errorMessage {

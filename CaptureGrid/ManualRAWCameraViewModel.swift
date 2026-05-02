@@ -81,6 +81,8 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     @Published var savedCaptureURLs: [URL] = []
     @Published var errorMessage: String?
     @Published var savedFilename: String = ""
+    @Published var isCorrectionLockEnabled = true
+    @Published private(set) var focusModeLabel = "unknown"
     @Published private(set) var sessionStatusTitle = "Initializing camera"
     @Published private(set) var sessionStatusDetail = "AVCaptureSession をセットアップしています。"
     @Published private(set) var intrinsicsLabel = "waiting for sample buffer"
@@ -219,21 +221,25 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
 
     func updateISO(_ value: Double) {
         iso = clamped(value, range: isoRange)
+        guard isCorrectionLockEnabled else { return }
         applyManualExposure()
     }
 
     func updateShutterSeconds(_ value: Double) {
         shutterSeconds = clamped(value, range: shutterRange)
+        guard isCorrectionLockEnabled else { return }
         applyManualExposure()
     }
 
     func updateLensPosition(_ value: Double) {
         lensPosition = clamped(value, range: 0...1)
+        guard isCorrectionLockEnabled else { return }
         applyFocusLock()
     }
 
     func lockFocusToFurthestDistance() {
         lensPosition = 1
+        guard isCorrectionLockEnabled else { return }
         applyFocusLock()
     }
 
@@ -266,6 +272,64 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             }
 
             self.photoOutput.capturePhoto(with: settings, delegate: self)
+        }
+    }
+    
+    func setCorrectionLockEnabled(_ enabled: Bool) {
+        isCorrectionLockEnabled = enabled
+
+        sessionQueue.async { [weak self] in
+            guard let self, let device = self.device else { return }
+
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+
+                if enabled {
+                    if device.isSmoothAutoFocusSupported {
+                        device.isSmoothAutoFocusEnabled = false
+                    }
+                    if device.isFocusModeSupported(.locked) {
+                        device.setFocusModeLocked(lensPosition: Float(self.lensPosition), completionHandler: nil)
+                    }
+                    if device.isExposureModeSupported(.custom) {
+                        let duration = self.secondsToCMTime(self.shutterSeconds, device: device)
+                        device.setExposureModeCustom(duration: duration, iso: Float(self.iso), completionHandler: nil)
+                    }
+                    if device.isWhiteBalanceModeSupported(.locked) {
+                        device.whiteBalanceMode = .locked
+                    }
+                    if device.isGeometricDistortionCorrectionSupported {
+                        device.isGeometricDistortionCorrectionEnabled = false
+                    }
+                } else {
+                    if device.isFocusModeSupported(.continuousAutoFocus) {
+                        device.focusMode = .continuousAutoFocus
+                    }
+                    if device.isExposureModeSupported(.continuousAutoExposure) {
+                        device.exposureMode = .continuousAutoExposure
+                    }
+                    if device.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                        device.whiteBalanceMode = .continuousAutoWhiteBalance
+                    }
+                    if device.isSmoothAutoFocusSupported {
+                        device.isSmoothAutoFocusEnabled = true
+                    }
+                    device.isSubjectAreaChangeMonitoringEnabled = true
+                    if device.isGeometricDistortionCorrectionSupported {
+                        device.isGeometricDistortionCorrectionEnabled = true
+                    }
+                }
+
+                let focusModeLabel = self.focusModeDescription(device.focusMode)
+                Task { @MainActor in
+                    self.focusModeLabel = focusModeLabel
+                }
+            } catch {
+                Task { @MainActor in
+                    self.errorMessage = error.localizedDescription
+                }
+            }
         }
     }
 
@@ -389,6 +453,7 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             self.iso = publishedISO
             self.shutterSeconds = publishedShutter
             self.lensPosition = 1
+            self.focusModeLabel = self.focusModeDescription(device.focusMode)
             self.sessionStatusTitle = "Manual RAW camera ready"
             self.sessionStatusDetail = "RAW(DNG) capture と camera intrinsics の取得が有効です。"
         }
@@ -505,6 +570,19 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         return String(format: "0x%08X", value)
     }
 
+    private func focusModeDescription(_ mode: AVCaptureDevice.FocusMode) -> String {
+        switch mode {
+        case .locked:
+            return "locked"
+        case .autoFocus:
+            return "autoFocus"
+        case .continuousAutoFocus:
+            return "continuousAutoFocus"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
     private func intrinsicsArray(from matrix: matrix_float3x3) -> [[Float]] {
         [
             [matrix.columns.0.x, matrix.columns.1.x, matrix.columns.2.x],
@@ -579,26 +657,47 @@ extension ManualRAWCameraViewModel: AVCapturePhotoCaptureDelegate {
 
 extension ManualRAWCameraViewModel: AVCaptureVideoDataOutputSampleBufferDelegate {
     nonisolated func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        if let matrixData = CMGetAttachment(sampleBuffer, key: kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix, attachmentModeOut: nil) as? Data,
+        guard let device = self.device else { return }
+        
+        let currentISO = Double(device.iso)
+        let currentShutter = CMTimeGetSeconds(device.exposureDuration)
+        let currentLens = Double(device.lensPosition)
+        let currentFocusModeLabel = self.focusModeDescription(device.focusMode)
+        
+        var capturedMatrix: matrix_float3x3?
+        var capturedDimensions: CMVideoDimensions?
+        
+        if let matrixData = CMGetAttachment(
+            sampleBuffer,
+            key: kCMSampleBufferAttachmentKey_CameraIntrinsicMatrix,
+            attachmentModeOut: nil
+        ) as? Data,
            matrixData.count >= MemoryLayout<matrix_float3x3>.size {
-            let matrix: matrix_float3x3 = matrixData.withUnsafeBytes { rawBuffer in
+            capturedMatrix = matrixData.withUnsafeBytes { rawBuffer in
                 rawBuffer.load(as: matrix_float3x3.self)
             }
-            let dimensions: CMVideoDimensions? = if let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer) {
-                CMVideoFormatDescriptionGetDimensions(formatDescription)
-            } else {
-                nil
+            if let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer) {
+                capturedDimensions = CMVideoFormatDescriptionGetDimensions(formatDescription)
             }
-
-            Task { @MainActor in
-                self.latestIntrinsicMatrix = matrix
-                if let dimensions {
-                    self.latestIntrinsicReferenceDimensions = CGSize(width: Int(dimensions.width), height: Int(dimensions.height))
-                    self.intrinsicsLabel = "\(dimensions.width)x\(dimensions.height) | fx \(String(format: "%.1f", matrix.columns.0.x)) fy \(String(format: "%.1f", matrix.columns.1.y))"
+        }
+        
+        Task { @MainActor in
+            if let capturedMatrix {
+                self.latestIntrinsicMatrix = capturedMatrix
+                if let capturedDimensions {
+                    self.latestIntrinsicReferenceDimensions = CGSize(width: Int(capturedDimensions.width), height: Int(capturedDimensions.height))
+                    self.intrinsicsLabel = "\(capturedDimensions.width)x\(capturedDimensions.height) | fx \(String(format: "%.1f", capturedMatrix.columns.0.x)) fy \(String(format: "%.1f", capturedMatrix.columns.1.y))"
                 } else {
                     self.intrinsicsLabel = "intrinsics updated"
                 }
             }
+            
+            if !self.isCorrectionLockEnabled {
+                self.iso = currentISO
+                self.shutterSeconds = currentShutter
+                self.lensPosition = currentLens
+            }
+            self.focusModeLabel = currentFocusModeLabel
         }
     }
 }
