@@ -14,6 +14,7 @@ struct ContentView: View {
     @StateObject private var viewModel = ManualRAWCameraViewModel()
     @State private var isShowingShareSheet = false
     @State private var exportURL: URL?
+    @State private var isGridVisible = false
     @State private var isSetPanelVisible = false
     @State private var isStatusPanelVisible = true
 
@@ -79,6 +80,11 @@ struct ContentView: View {
             VStack {
                 Spacer()
 
+                if isGridVisible {
+                    RuleOfThirdsGridView()
+                        .allowsHitTesting(false)
+                }
+                
                 if isSetPanelVisible {
                     setPanel
                         .padding(.horizontal, 16)
@@ -125,7 +131,15 @@ struct ContentView: View {
 
     private var sideBar: some View {
         VStack(spacing: 14) {
-            sideButton(title: "GRID", systemImage: "square.grid.3x3") {}
+            sideButton(
+                title: "GRID",
+                systemImage: "square.grid.3x3",
+                isActive: isGridVisible
+            ) {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    isGridVisible.toggle()
+                }
+            }
             sideButton(
                 title: "INFO",
                 systemImage: isStatusPanelVisible ? "info.circle.fill" : "info.circle",
@@ -182,6 +196,30 @@ struct ContentView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
+    }
+    
+    struct RuleOfThirdsGridView: View {
+        var body: some View {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let height = proxy.size.height
+
+                Path { path in
+                    path.move(to: CGPoint(x: width / 3, y: 0))
+                    path.addLine(to: CGPoint(x: width / 3, y: height))
+
+                    path.move(to: CGPoint(x: width * 2 / 3, y: 0))
+                    path.addLine(to: CGPoint(x: width * 2 / 3, y: height))
+
+                    path.move(to: CGPoint(x: 0, y: height / 3))
+                    path.addLine(to: CGPoint(x: width, y: height / 3))
+
+                    path.move(to: CGPoint(x: 0, y: height * 2 / 3))
+                    path.addLine(to: CGPoint(x: width, y: height * 2 / 3))
+                }
+                .stroke(.white.opacity(0.45), lineWidth: 1)
+            }
+        }
     }
 
     private var setPanel: some View {
