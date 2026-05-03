@@ -171,7 +171,8 @@ struct ContentView: View {
             sideButton(
                 title: "LOCK",
                 systemImage: "lock",
-                isActive: isCorrectionLocked
+                isActive: isCorrectionLocked,
+                statusText: isCorrectionLocked ? "LOCKED" : "AUTO"
             ) {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     isCorrectionLocked.toggle()
@@ -198,15 +199,23 @@ struct ContentView: View {
         title: String,
         systemImage: String,
         isActive: Bool = false,
+        statusText: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 Image(systemName: systemImage)
                     .font(.headline)
+                
                 Text(title)
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.5)
+                
+                if let statusText {
+                    Text(statusText)
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
             }
             .foregroundStyle(isActive ? Color.accentColor : .white)
             .frame(width: 56, height: 56)
