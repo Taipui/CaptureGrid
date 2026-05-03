@@ -259,32 +259,6 @@ struct ContentView: View {
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.secondary)
 
-            controlBlock(title: "ACTIVE FORMAT", value: formatValueLabel) {
-                Picker("Active Format", selection: $viewModel.selectedFormatID) {
-                    ForEach(viewModel.formatOptions) { option in
-                        Text(option.label)
-                            .tag(option.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                .onChange(of: viewModel.selectedFormatID) { _, newValue in
-                    viewModel.selectFormat(id: newValue)
-                }
-            }
-
-            controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
-                Picker("Resolution", selection: $viewModel.selectedResolutionID) {
-                    ForEach(viewModel.resolutionOptions) { option in
-                        Text(option.label)
-                            .tag(option.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                .onChange(of: viewModel.selectedResolutionID) { _, newValue in
-                    viewModel.selectResolution(id: newValue)
-                }
-            }
-
             controlBlock(title: "ISO", value: viewModel.isoLabel) {
                 Slider(value: $viewModel.iso, in: viewModel.isoRange)
                     .tint(.accentColor)
@@ -319,6 +293,32 @@ struct ContentView: View {
                         presetButton(5.0)
                         presetButton(10.0)
                     }
+                }
+            }
+            
+            controlBlock(title: "ACTIVE FORMAT", value: formatValueLabel) {
+                Picker("Active Format", selection: $viewModel.selectedFormatID) {
+                    ForEach(viewModel.formatOptions) { option in
+                        Text(option.label)
+                            .tag(option.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: viewModel.selectedFormatID) { _, newValue in
+                    viewModel.selectFormat(id: newValue)
+                }
+            }
+
+            controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
+                Picker("Resolution", selection: $viewModel.selectedResolutionID) {
+                    ForEach(viewModel.resolutionOptions) { option in
+                        Text(option.label)
+                            .tag(option.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: viewModel.selectedResolutionID) { _, newValue in
+                    viewModel.selectResolution(id: newValue)
                 }
             }
 
