@@ -82,10 +82,12 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     @Published var errorMessage: String?
     @Published var savedFilename: String = ""
     @Published var isCorrectionLockEnabled = true
+    @Published var intervalSeconds: Double = 2.0
     @Published private(set) var focusModeLabel = "unknown"
     @Published private(set) var sessionStatusTitle = "Initializing camera"
     @Published private(set) var sessionStatusDetail = "AVCaptureSession をセットアップしています。"
     @Published private(set) var intrinsicsLabel = "waiting for sample buffer"
+    @Published private(set) var intervalState: IntervalCaptureState = .idle
 
     let captureSession = AVCaptureSession()
 
@@ -141,6 +143,8 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     private var device: AVCaptureDevice?
     private var latestIntrinsicMatrix: matrix_float3x3?
     private var latestIntrinsicReferenceDimensions: CGSize?
+    
+    private var intervalCancellable: AnyCancellable?
 
     func handleViewAppeared() async {
         let status = AVCaptureDevice.authorizationStatus(for: .video)
@@ -333,6 +337,29 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         }
     }
 
+    func startIntervalCapture() {
+        guard intervalState != .running else { return }
+        intervalState = .running
+
+        intervalCancellable = Timer
+            .publish(every: intervalSeconds, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                guard let self else { return }
+                guard self.intervalState == .running else { return }
+                guard self.canCaptureRAW else { return }
+
+                self.captureRAWPhoto()
+            }
+    }
+
+    func pauseIntervalCapture() {
+        guard intervalState == .running else { return }
+        intervalState = .paused
+        intervalCancellable?.cancel()
+        intervalCancellable = nil
+    }
+    
     private func configureSessionIfNeeded() {
         sessionQueue.async(group: nil, qos: .userInitiated, flags: []) { [weak self] in
             guard let self else { return }
@@ -700,6 +727,12 @@ extension ManualRAWCameraViewModel: AVCaptureVideoDataOutputSampleBufferDelegate
             self.focusModeLabel = currentFocusModeLabel
         }
     }
+}
+
+enum IntervalCaptureState {
+    case idle
+    case running
+    case paused
 }
 
 private enum CameraSetupError: LocalizedError {

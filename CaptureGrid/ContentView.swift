@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var isStatusPanelVisible = false
     @State private var isCorrectionLocked = true
     @State private var isSetPanelVisible = false
+    
+    private let intervalPresets: [Double] = [0.5, 1, 2, 3, 5, 10]
 
     var body: some View {
         NavigationStack {
@@ -279,6 +281,32 @@ struct ContentView: View {
                     }
                     .disabled(!viewModel.isCorrectionLockEnabled)
             }
+            
+            controlBlock(
+                title: "INTERVAL",
+                value: "\(String(format: "%.1f", viewModel.intervalSeconds))s"
+            ) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    ForEach(intervalPresets, id: \.self) { seconds in
+                        Button {
+                            viewModel.intervalSeconds = seconds
+                        } label: {
+                            Text("\(String(format: "%.1f", seconds))s")
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(
+                                    viewModel.intervalSeconds == seconds
+                                    ? Color.accentColor
+                                    : Color.white.opacity(0.08)
+                                )
+                                .foregroundStyle(viewModel.intervalSeconds == seconds ? .white : .white.opacity(0.88))
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
 
             Button {
                 do {
@@ -405,38 +433,57 @@ struct ContentView: View {
     }
 
     private var bottomControlSection: some View {
-        HStack(spacing: 16) {
-            Spacer(minLength: 0)
+        VStack {
+            HStack {
+                Spacer()
 
-            Button {
-                viewModel.captureRAWPhoto()
-            } label: {
-                ZStack {
-                    Circle()
-                        .fill(.white)
-                        .frame(width: 78, height: 78)
-                    Circle()
-                        .stroke(.white.opacity(0.35), lineWidth: 6)
-                        .frame(width: 88, height: 88)
-
-                    if viewModel.isCapturing {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.red)
-                            .frame(width: 28, height: 28)
-                    } else {
-                        Circle()
-                            .stroke(.black, lineWidth: 2)
-                            .frame(width: 62, height: 62)
+                IntervalShutterButton(isRunning: viewModel.intervalState == .running) {
+                    switch viewModel.intervalState {
+                    case .idle, .paused:
+                        viewModel.startIntervalCapture()
+                    case .running:
+                        viewModel.pauseIntervalCapture()
                     }
                 }
-                .frame(width: 120, height: 92)
-            }
-            .buttonStyle(.plain)
-            .disabled(!viewModel.canCaptureRAW)
 
-            Spacer(minLength: 0)
+                Spacer()
+            }
+            
+            HStack {
+                Text("INTERVAL  \(String(format: "%.1f", viewModel.intervalSeconds))s")
+            }
+            .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(.white.opacity(0.08), lineWidth: 1)
+            }
+            .foregroundStyle(.white)
         }
-        .padding(16)
+    }
+}
+
+private struct IntervalShutterButton: View {
+    let isRunning: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .stroke(.white, lineWidth: 6)
+                    .frame(width: 88, height: 88)
+
+                RoundedRectangle(cornerRadius: isRunning ? 10 : 29, style: .continuous)
+                    .fill(.red)
+                    .frame(
+                        width: isRunning ? 34 : 58,
+                        height: isRunning ? 34 : 58
+                    )
+            }
+            .frame(width: 96, height: 96)
+        }
+        .buttonStyle(.plain)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: isRunning)
     }
 }
 
@@ -482,4 +529,8 @@ func makeZip(from urls: [URL]) throws -> URL {
     }
 
     return zipURL
+}
+
+#Preview {
+    ContentView()
 }
