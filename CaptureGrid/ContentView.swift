@@ -49,9 +49,28 @@ struct ContentView: View {
                 VStack(spacing: 18) {
                     topBar
                     
-                    HStack {
-                        Spacer()
-                        sideBar
+                    GeometryReader { proxy in
+                        let outerPadding: CGFloat = 16
+                        let spacing: CGFloat = 12
+                        let sideBarWidth: CGFloat = 56
+                        let panelWidth = proxy.size.width - (outerPadding * 2) - sideBarWidth - spacing
+
+                        ZStack(alignment: .top) {
+                            HStack {
+                                Spacer()
+                                sideBar
+                                    .frame(width: sideBarWidth)
+                            }
+                            .padding(.horizontal, outerPadding)
+
+                            if isSetPanelVisible {
+                                setPanel
+                                    .frame(width: max(panelWidth, 220))
+                                    .padding(.leading, outerPadding)
+                                    .padding(.trailing, outerPadding + sideBarWidth + spacing)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -86,13 +105,6 @@ struct ContentView: View {
                 if isGridVisible {
                     RuleOfThirdsGridView()
                         .allowsHitTesting(false)
-                }
-                
-                if isSetPanelVisible {
-                    setPanel
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 132)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
@@ -286,24 +298,17 @@ struct ContentView: View {
                 title: "INTERVAL",
                 value: "\(String(format: "%.1f", viewModel.intervalSeconds))s"
             ) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-                    ForEach(intervalPresets, id: \.self) { seconds in
-                        Button {
-                            viewModel.intervalSeconds = seconds
-                        } label: {
-                            Text("\(String(format: "%.1f", seconds))s")
-                                .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(
-                                    viewModel.intervalSeconds == seconds
-                                    ? Color.accentColor
-                                    : Color.white.opacity(0.08)
-                                )
-                                .foregroundStyle(viewModel.intervalSeconds == seconds ? .white : .white.opacity(0.88))
-                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        presetButton(0.5)
+                        presetButton(1.0)
+                        presetButton(2.0)
+                    }
+
+                    HStack(spacing: 8) {
+                        presetButton(3.0)
+                        presetButton(5.0)
+                        presetButton(10.0)
                     }
                 }
             }
@@ -333,6 +338,25 @@ struct ContentView: View {
         }
         .padding(18)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+    
+    private func presetButton(_ seconds: Double) -> some View {
+        Button {
+            viewModel.intervalSeconds = seconds
+        } label: {
+            Text("\(String(format: "%.1f", seconds))s")
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(
+                    viewModel.intervalSeconds == seconds
+                    ? Color.accentColor
+                    : Color.white.opacity(0.08)
+                )
+                .foregroundStyle(viewModel.intervalSeconds == seconds ? .white : .white.opacity(0.88))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private func controlBlock<Content: View>(
