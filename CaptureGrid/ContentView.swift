@@ -446,6 +446,7 @@ private struct InfoPanelView: View {
 
 private struct SetPanelView: View {
     @ObservedObject var viewModel: ManualRAWCameraViewModel
+    @State private var isResolutionDialogPresented = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -491,15 +492,31 @@ private struct SetPanelView: View {
             }
 
             controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
-                Picker("Resolution", selection: $viewModel.selectedResolutionID) {
-                    ForEach(viewModel.resolutionOptions) { option in
-                        Text(option.label)
-                            .tag(option.id)
+                Button {
+                    isResolutionDialogPresented = true
+                } label: {
+                    HStack {
+                        Text(viewModel.selectedResolutionLabel)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.9))
+                        
+                        Spacer()
+                        
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .pickerStyle(.menu)
-                .onChange(of: viewModel.selectedResolutionID) { _, newValue in
-                    viewModel.selectResolution(id: newValue)
+                .buttonStyle(.plain)
+                .confirmationDialog("Resolution", isPresented: $isResolutionDialogPresented) {
+                    ForEach(viewModel.resolutionOptions) { option in
+                        Button(option.label) {
+                            viewModel.selectResolution(id: option.id)
+                        }
+                    }
                 }
             }
         }
