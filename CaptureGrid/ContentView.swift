@@ -45,7 +45,7 @@ struct ContentView: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
 
-                    bottomControlSection
+                    BottomControlView(viewModel: viewModel)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                 }
@@ -207,35 +207,6 @@ struct ContentView: View {
                 }
                 .stroke(.white.opacity(0.45), lineWidth: 1)
             }
-        }
-    }
-
-    private var bottomControlSection: some View {
-        VStack {
-            HStack {
-                Spacer()
-
-                IntervalShutterButton(isRunning: viewModel.intervalState == .running) {
-                    switch viewModel.intervalState {
-                    case .idle, .paused:
-                        viewModel.startIntervalCapture()
-                    case .running:
-                        viewModel.pauseIntervalCapture()
-                    }
-                }
-
-                Spacer()
-            }
-            
-            HStack {
-                Text("INTERVAL  \(String(format: "%.1f", viewModel.intervalSeconds))s")
-            }
-            .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(.white.opacity(0.08), lineWidth: 1)
-            }
-            .foregroundStyle(.white)
         }
     }
 }
@@ -605,6 +576,39 @@ private struct SetPanelView: View {
             return "No active format"
         }
         return "\(selected.videoDimensions.width)x\(selected.videoDimensions.height)"
+    }
+}
+
+private struct BottomControlView: View {
+    @ObservedObject var viewModel: ManualRAWCameraViewModel
+    
+    var body: some View {
+        VStack {
+            HStack {
+                Spacer()
+
+                IntervalShutterButton(isRunning: viewModel.intervalState == .running) {
+                    switch viewModel.intervalState {
+                    case .idle, .paused:
+                        viewModel.startIntervalCapture()
+                    case .running:
+                        viewModel.pauseIntervalCapture()
+                    }
+                }
+
+                Spacer()
+            }
+            
+            HStack {
+                Text("INTERVAL  \(String(format: "%.1f", viewModel.intervalSeconds))s")
+            }
+            .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(.white.opacity(0.08), lineWidth: 1)
+            }
+            .foregroundStyle(.white)
+        }
     }
 }
 
