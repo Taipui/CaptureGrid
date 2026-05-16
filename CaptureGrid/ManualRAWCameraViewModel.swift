@@ -19,16 +19,11 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     @Published var whiteBalanceTemperature: Double = 5000
     @Published var isCapturing = false
     @Published var isRAWCaptureSupported = false
-    @Published var lastCaptureSummary: String?
-    @Published var lastSavedPath: String?
     @Published var savedCaptureURLs: [URL] = []
     @Published var errorMessage: String?
-    @Published var savedFilename: String = ""
     @Published var isCorrectionLockEnabled = true
     @Published var intervalSeconds: Double = 2.0
     @Published private(set) var focusModeLabel = "unknown"
-    @Published private(set) var sessionStatusTitle = "Initializing camera"
-    @Published private(set) var sessionStatusDetail = "AVCaptureSession をセットアップしています。"
     @Published private(set) var intrinsicsLabel = "waiting for sample buffer"
     @Published private(set) var intervalState: IntervalCaptureState = .idle
 
@@ -76,8 +71,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     private let videoOutput = AVCaptureVideoDataOutput()
 
     private var device: AVCaptureDevice?
-    private var latestIntrinsicMatrix: matrix_float3x3?
-    private var latestIntrinsicReferenceDimensions: CGSize?
     
     private var intervalCancellable: AnyCancellable?
 
@@ -91,13 +84,9 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             if granted {
                 configureSessionIfNeeded()
             } else {
-                sessionStatusTitle = "Camera permission denied"
-                sessionStatusDetail = "設定からカメラ権限を有効化してください。"
                 errorMessage = "カメラへのアクセスが許可されていません。"
             }
         default:
-            sessionStatusTitle = "Camera unavailable"
-            sessionStatusDetail = "設定からカメラ権限を有効化してください。"
             errorMessage = "カメラへのアクセスが許可されていません。"
         }
     }
@@ -305,8 +294,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             } catch {
                 self.captureSession.commitConfiguration()
                 Task { @MainActor in
-                    self.sessionStatusTitle = "Setup failed"
-                    self.sessionStatusDetail = "AVCaptureSession を開始できませんでした。"
                     self.errorMessage = error.localizedDescription
                 }
             }
@@ -352,8 +339,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             self.shutterSeconds = publishedShutter
             self.lensPosition = 1
             self.focusModeLabel = self.focusModeDescription(device.focusMode)
-            self.sessionStatusTitle = "Manual RAW camera ready"
-            self.sessionStatusDetail = "RAW(DNG) capture と camera intrinsics の取得が有効です。"
         }
     }
 
@@ -458,14 +443,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         }
     }
 
-    private func intrinsicsArray(from matrix: matrix_float3x3) -> [[Float]] {
-        [
-            [matrix.columns.0.x, matrix.columns.1.x, matrix.columns.2.x],
-            [matrix.columns.0.y, matrix.columns.1.y, matrix.columns.2.y],
-            [matrix.columns.0.z, matrix.columns.1.z, matrix.columns.2.z]
-        ]
-    }
-
     private func persistCapture(photo: AVCapturePhoto, data: Data) {
         let baseName = "capture-\(Int(Date().timeIntervalSince1970 * 1000))"
         let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
@@ -480,8 +457,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         }
 
         let dngURL = directory.appendingPathComponent("\(baseName).dng")
-        
-        savedFilename = "\(baseName).dng"
 
         fileWriteQueue.async { [weak self] in
             guard let self else { return }
@@ -491,8 +466,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
                 try data.write(to: dngURL, options: [.atomic])
 
                 Task { @MainActor in
-                    self.lastCaptureSummary = "DNG を保存しました。"
-                    self.lastSavedPath = dngURL.path
                     self.savedCaptureURLs.append(dngURL)
                     self.isCapturing = false
                 }
@@ -560,9 +533,7 @@ extension ManualRAWCameraViewModel: AVCaptureVideoDataOutputSampleBufferDelegate
         
         Task { @MainActor in
             if let capturedMatrix {
-                self.latestIntrinsicMatrix = capturedMatrix
                 if let capturedDimensions {
-                    self.latestIntrinsicReferenceDimensions = CGSize(width: Int(capturedDimensions.width), height: Int(capturedDimensions.height))
                     self.intrinsicsLabel = "\(capturedDimensions.width)x\(capturedDimensions.height) | fx \(String(format: "%.1f", capturedMatrix.columns.0.x)) fy \(String(format: "%.1f", capturedMatrix.columns.1.y))"
                 } else {
                     self.intrinsicsLabel = "intrinsics updated"
