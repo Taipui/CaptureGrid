@@ -18,8 +18,6 @@ struct ContentView: View {
     @State private var isStatusPanelVisible = false
     @State private var isCorrectionLocked = true
     @State private var isSetPanelVisible = false
-    
-    private let intervalPresets: [Double] = [0.5, 1, 2, 3, 5, 10]
 
     var body: some View {
         NavigationStack {
@@ -64,7 +62,7 @@ struct ContentView: View {
                             .padding(.horizontal, outerPadding)
 
                             if isSetPanelVisible {
-                                setPanel
+                                SetPanelView(viewModel: viewModel)
                                     .frame(width: max(panelWidth, 220))
                                     .padding(.leading, outerPadding)
                                     .padding(.trailing, outerPadding + sideBarWidth + spacing)
@@ -251,132 +249,6 @@ struct ContentView: View {
                 .stroke(.white.opacity(0.45), lineWidth: 1)
             }
         }
-    }
-
-    private var setPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("SET")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
-
-            controlBlock(title: "ISO", value: viewModel.isoLabel) {
-                Slider(value: $viewModel.iso, in: viewModel.isoRange)
-                    .tint(.accentColor)
-                    .onChange(of: viewModel.iso) { _, value in
-                        viewModel.updateISO(value)
-                    }
-                    .disabled(!viewModel.isCorrectionLockEnabled)
-            }
-
-            controlBlock(title: "SHUTTER SPEED", value: viewModel.shutterLabel) {
-                Slider(value: $viewModel.shutterSeconds, in: viewModel.shutterRange)
-                    .tint(.accentColor)
-                    .onChange(of: viewModel.shutterSeconds) { _, value in
-                        viewModel.updateShutterSeconds(value)
-                    }
-                    .disabled(!viewModel.isCorrectionLockEnabled)
-            }
-            
-            controlBlock(
-                title: "INTERVAL",
-                value: "\(String(format: "%.1f", viewModel.intervalSeconds))s"
-            ) {
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        presetButton(0.5)
-                        presetButton(1.0)
-                        presetButton(2.0)
-                    }
-
-                    HStack(spacing: 8) {
-                        presetButton(3.0)
-                        presetButton(5.0)
-                        presetButton(10.0)
-                    }
-                }
-            }
-            
-            controlBlock(title: "ACTIVE FORMAT", value: formatValueLabel) {
-                Picker("Active Format", selection: $viewModel.selectedFormatID) {
-                    ForEach(viewModel.formatOptions) { option in
-                        Text(option.label)
-                            .tag(option.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                .onChange(of: viewModel.selectedFormatID) { _, newValue in
-                    viewModel.selectFormat(id: newValue)
-                }
-            }
-
-            controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
-                Picker("Resolution", selection: $viewModel.selectedResolutionID) {
-                    ForEach(viewModel.resolutionOptions) { option in
-                        Text(option.label)
-                            .tag(option.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                .onChange(of: viewModel.selectedResolutionID) { _, newValue in
-                    viewModel.selectResolution(id: newValue)
-                }
-            }
-        }
-        .padding(18)
-        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.white.opacity(0.08), lineWidth: 1)
-        }
-        .foregroundStyle(.white)
-    }
-    
-    private func presetButton(_ seconds: Double) -> some View {
-        Button {
-            viewModel.intervalSeconds = seconds
-        } label: {
-            Text("\(String(format: "%.1f", seconds))s")
-                .font(.caption.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(
-                    viewModel.intervalSeconds == seconds
-                    ? Color.accentColor
-                    : Color.white.opacity(0.08)
-                )
-                .foregroundStyle(viewModel.intervalSeconds == seconds ? .white : .white.opacity(0.88))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func controlBlock<Content: View>(
-        title: String,
-        value: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(value)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.trailing)
-                    .lineLimit(2)
-            }
-
-            content()
-        }
-    }
-
-    private var formatValueLabel: String {
-        guard let selected = viewModel.formatOptions.first(where: { $0.id == viewModel.selectedFormatID }) else {
-            return "No active format"
-        }
-        return "\(selected.videoDimensions.width)x\(selected.videoDimensions.height)"
     }
 
     private var compactInfoPanel: some View {
@@ -566,6 +438,136 @@ func makeZip(from urls: [URL]) throws -> URL {
     }
 
     return zipURL
+}
+
+private struct SetPanelView: View {
+    @ObservedObject var viewModel: ManualRAWCameraViewModel
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("SET")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.secondary)
+
+            controlBlock(title: "ISO", value: viewModel.isoLabel) {
+                Slider(value: $viewModel.iso, in: viewModel.isoRange)
+                    .tint(.accentColor)
+                    .onChange(of: viewModel.iso) { _, value in
+                        viewModel.updateISO(value)
+                    }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
+            }
+
+            controlBlock(title: "SHUTTER SPEED", value: viewModel.shutterLabel) {
+                Slider(value: $viewModel.shutterSeconds, in: viewModel.shutterRange)
+                    .tint(.accentColor)
+                    .onChange(of: viewModel.shutterSeconds) { _, value in
+                        viewModel.updateShutterSeconds(value)
+                    }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
+            }
+            
+            controlBlock(
+                title: "INTERVAL",
+                value: "\(String(format: "%.1f", viewModel.intervalSeconds))s"
+            ) {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        presetButton(0.5)
+                        presetButton(1.0)
+                        presetButton(2.0)
+                    }
+
+                    HStack(spacing: 8) {
+                        presetButton(3.0)
+                        presetButton(5.0)
+                        presetButton(10.0)
+                    }
+                }
+            }
+            
+            controlBlock(title: "ACTIVE FORMAT", value: formatValueLabel) {
+                Picker("Active Format", selection: $viewModel.selectedFormatID) {
+                    ForEach(viewModel.formatOptions) { option in
+                        Text(option.label)
+                            .tag(option.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: viewModel.selectedFormatID) { _, newValue in
+                    viewModel.selectFormat(id: newValue)
+                }
+            }
+
+            controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
+                Picker("Resolution", selection: $viewModel.selectedResolutionID) {
+                    ForEach(viewModel.resolutionOptions) { option in
+                        Text(option.label)
+                            .tag(option.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .onChange(of: viewModel.selectedResolutionID) { _, newValue in
+                    viewModel.selectResolution(id: newValue)
+                }
+            }
+        }
+        .padding(18)
+        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+        }
+        .foregroundStyle(.white)
+    }
+    
+    private func controlBlock<Content: View>(
+        title: String,
+        value: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(value)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.trailing)
+                    .lineLimit(2)
+            }
+
+            content()
+        }
+    }
+    
+    private func presetButton(_ seconds: Double) -> some View {
+        Button {
+            viewModel.intervalSeconds = seconds
+        } label: {
+            Text("\(String(format: "%.1f", seconds))s")
+                .font(.caption.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(
+                    viewModel.intervalSeconds == seconds
+                    ? Color.accentColor
+                    : Color.white.opacity(0.08)
+                )
+                .foregroundStyle(viewModel.intervalSeconds == seconds ? .white : .white.opacity(0.88))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private var formatValueLabel: String {
+        guard let selected = viewModel.formatOptions.first(where: { $0.id == viewModel.selectedFormatID }) else {
+            return "No active format"
+        }
+        return "\(selected.videoDimensions.width)x\(selected.videoDimensions.height)"
+    }
 }
 
 #Preview {
