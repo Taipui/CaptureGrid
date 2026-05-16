@@ -158,11 +158,6 @@ struct ContentView: View {
                 Text("\(viewModel.selectedResolutionLabel) (RAW)")
                     .font(.system(.footnote, design: .monospaced, weight: .semibold))
                     .foregroundStyle(.green)
-
-                Text(viewModel.selectedFormatLabel)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.8))
-                    .lineLimit(2)
             }
 
             Spacer()
@@ -494,19 +489,6 @@ private struct SetPanelView: View {
                     }
                 }
             }
-            
-            controlBlock(title: "ACTIVE FORMAT", value: formatValueLabel) {
-                Picker("Active Format", selection: $viewModel.selectedFormatID) {
-                    ForEach(viewModel.formatOptions) { option in
-                        Text(option.label)
-                            .tag(option.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                .onChange(of: viewModel.selectedFormatID) { _, newValue in
-                    viewModel.selectFormat(id: newValue)
-                }
-            }
 
             controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
                 Picker("Resolution", selection: $viewModel.selectedResolutionID) {
@@ -569,13 +551,6 @@ private struct SetPanelView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.plain)
-    }
-    
-    private var formatValueLabel: String {
-        guard let selected = viewModel.formatOptions.first(where: { $0.id == viewModel.selectedFormatID }) else {
-            return "No active format"
-        }
-        return "\(selected.videoDimensions.width)x\(selected.videoDimensions.height)"
     }
 }
 

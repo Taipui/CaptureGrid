@@ -33,47 +33,12 @@ struct ResolutionOption: Identifiable, Hashable {
     }
 }
 
-struct CameraFormatOption: Identifiable, Hashable {
-    let id: String
-    let format: AVCaptureDevice.Format
-    let videoDimensions: CMVideoDimensions
-    let maxPhotoDimensions: CMVideoDimensions
-    let maxFrameRate: Double
-    let pixelFormatCode: String
-
-    var label: String {
-        let fpsText = maxFrameRate.isFinite ? String(format: "%.0f fps", maxFrameRate) : "fps n/a"
-        return "\(videoDimensions.width) x \(videoDimensions.height) | photo \(maxPhotoDimensions.width) x \(maxPhotoDimensions.height) | \(pixelFormatCode) | \(fpsText)"
-    }
-
-    static func == (lhs: CameraFormatOption, rhs: CameraFormatOption) -> Bool {
-        lhs.id == rhs.id
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(id)
-    }
-}
-
-struct SavedCaptureMetadata: Encodable {
-    let capturedAt: String
-    let rawFilename: String
-    let iso: Float
-    let exposureSeconds: Double
-    let lensPosition: Float
-    let photoDimensions: [Int32]
-    let intrinsicMatrix: [[Float]]
-    let intrinsicReferenceDimensions: [Double]?
-}
-
 final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sendable {
     @Published var iso: Double = 100
     @Published var shutterSeconds: Double = 1.0 / 120.0
     @Published var lensPosition: Double = 1.0
     @Published var isCapturing = false
     @Published var isRAWCaptureSupported = false
-    @Published var formatOptions: [CameraFormatOption] = []
-    @Published var selectedFormatID: String = ""
     @Published var resolutionOptions: [ResolutionOption] = []
     @Published var selectedResolutionID: String = ""
     @Published var lastCaptureSummary: String?
@@ -97,10 +62,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
 
     var rawSupportLabel: String {
         isRAWCaptureSupported ? "Supported" : "Unsupported on current device/format"
-    }
-
-    var selectedFormatLabel: String {
-        formatOptions.first(where: { $0.id == selectedFormatID })?.label ?? "No active format"
     }
 
     var selectedResolutionLabel: String {
@@ -168,58 +129,13 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     }
 
     func selectResolution(id: String) {
-        guard let option = resolutionOptions.first(where: { $0.id == id }) else { return }
+        guard let device else { return }
+        let validOptions = makeResolutionOptions(for: device.activeFormat)
+        guard let option = validOptions.first(where: { $0.id == id }) else { return }
+        
         selectedResolutionID = option.id
         sessionQueue.async(group: nil, qos: .userInitiated, flags: []) { [weak self] in
             self?.photoOutput.maxPhotoDimensions = option.dimensions
-        }
-    }
-
-    func selectFormat(id: String) {
-        selectedFormatID = id
-
-        sessionQueue.async(group: nil, qos: .userInitiated, flags: []) { [weak self] in
-            guard let self, let device = self.device else { return }
-            guard let format = device.formats.first(where: { self.formatID(for: $0) == id }) else { return }
-
-            do {
-                try device.lockForConfiguration()
-                defer { device.unlockForConfiguration() }
-
-                device.activeFormat = format
-
-                let preservedISO = min(max(Float(self.iso), format.minISO), format.maxISO)
-                let preservedDuration = self.clampedDuration(
-                    CMTime(seconds: self.shutterSeconds, preferredTimescale: 1_000_000_000),
-                    for: device
-                )
-
-                if device.isExposureModeSupported(.custom) {
-                    device.setExposureModeCustom(
-                        duration: preservedDuration,
-                        iso: preservedISO,
-                        completionHandler: nil
-                    )
-                }
-
-                let updatedResolutions = self.makeResolutionOptions(for: format)
-                let selectedResolution = updatedResolutions.last
-                if let selectedResolution {
-                    self.photoOutput.maxPhotoDimensions = selectedResolution.dimensions
-                }
-
-                self.updatePublishedCameraState(
-                    for: device,
-                    preferredFormatID: id,
-                    preferredResolutionID: selectedResolution?.id,
-                    isoOverride: Double(preservedISO),
-                    shutterOverride: CMTimeGetSeconds(preservedDuration)
-                )
-            } catch {
-                Task { @MainActor in
-                    self.errorMessage = error.localizedDescription
-                }
-            }
         }
     }
 
@@ -464,8 +380,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         isoOverride: Double? = nil,
         shutterOverride: Double? = nil
     ) {
-        let formats = makeFormatOptions(for: device)
-        let activeFormatID = preferredFormatID ?? formatID(for: device.activeFormat)
         let resolutions = makeResolutionOptions(for: device.activeFormat)
         let selectedResolution = resolutions.first(where: { $0.id == preferredResolutionID }) ?? resolutions.last
         let publishedISO = isoOverride ?? Double(min(max(device.activeFormat.minISO, 100), device.activeFormat.maxISO))
@@ -473,8 +387,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
 
         Task { @MainActor in
             self.isRAWCaptureSupported = !self.photoOutput.availableRawPhotoPixelFormatTypes.isEmpty
-            self.formatOptions = formats
-            self.selectedFormatID = activeFormatID
             self.resolutionOptions = resolutions
             self.selectedResolutionID = selectedResolution?.id ?? ""
             self.iso = publishedISO
@@ -555,46 +467,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             Int(lhs.dimensions.width) * Int(lhs.dimensions.height) < Int(rhs.dimensions.width) * Int(rhs.dimensions.height)
         }
         return resolutions
-    }
-
-    private func makeFormatOptions(for device: AVCaptureDevice) -> [CameraFormatOption] {
-        device.formats.compactMap { format in
-            let resolutions = makeResolutionOptions(for: format)
-            guard let maxPhotoDimensions = resolutions.last?.dimensions else {
-                return nil
-            }
-
-            let videoDimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            let maxFrameRate = format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? .nan
-
-            return CameraFormatOption(
-                id: formatID(for: format),
-                format: format,
-                videoDimensions: videoDimensions,
-                maxPhotoDimensions: maxPhotoDimensions,
-                maxFrameRate: maxFrameRate,
-                pixelFormatCode: fourCharacterCodeString(CMFormatDescriptionGetMediaSubType(format.formatDescription))
-            )
-        }
-    }
-
-    private func formatID(for format: AVCaptureDevice.Format) -> String {
-        String(describing: ObjectIdentifier(format))
-    }
-
-    private func fourCharacterCodeString(_ value: FourCharCode) -> String {
-        let bytes: [UInt8] = [
-            UInt8((value >> 24) & 0xff),
-            UInt8((value >> 16) & 0xff),
-            UInt8((value >> 8) & 0xff),
-            UInt8(value & 0xff)
-        ]
-
-        if bytes.allSatisfy({ $0 >= 32 && $0 <= 126 }) {
-            return String(bytes: bytes, encoding: .ascii) ?? String(format: "0x%08X", value)
-        }
-
-        return String(format: "0x%08X", value)
     }
 
     private func focusModeDescription(_ mode: AVCaptureDevice.FocusMode) -> String {
