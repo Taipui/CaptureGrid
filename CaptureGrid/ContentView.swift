@@ -321,29 +321,6 @@ struct ContentView: View {
                     viewModel.selectResolution(id: newValue)
                 }
             }
-
-            Button {
-                do {
-                    let zipURL = try makeZip(from: viewModel.savedCaptureURLs)
-                    exportURL = zipURL
-                    isShowingShareSheet = true
-                } catch {
-                    viewModel.errorMessage = error.localizedDescription
-                }
-            } label: {
-                HStack {
-                    Image(systemName: "archivebox")
-                    Text("ZIP EXPORT")
-                        .fontWeight(.semibold)
-                    Spacer()
-                    Text("\(viewModel.savedCaptureURLs.count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 10)
-            }
-            .buttonStyle(.bordered)
-            .disabled(viewModel.savedCaptureURLs.isEmpty)
         }
         .padding(18)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
@@ -449,6 +426,28 @@ struct ContentView: View {
                     }
                     .disabled(!viewModel.isCorrectionLockEnabled)
             }
+            Button {
+                do {
+                    let zipURL = try makeZip(from: viewModel.savedCaptureURLs)
+                    exportURL = zipURL
+                    isShowingShareSheet = true
+                } catch {
+                    viewModel.errorMessage = error.localizedDescription
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "archivebox")
+                    Text("ZIP EXPORT")
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Text("\(viewModel.savedCaptureURLs.count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.bordered)
+            .disabled(viewModel.savedCaptureURLs.isEmpty)
 
             if let errorMessage = viewModel.errorMessage {
                 Text(errorMessage)
