@@ -47,6 +47,10 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         guard let device else { return 1.0 / 4000.0...0.25 }
         return CMTimeGetSeconds(device.activeFormat.minExposureDuration)...CMTimeGetSeconds(device.activeFormat.maxExposureDuration)
     }
+    
+    var focusRange: ClosedRange<Double> {
+        return 0...1
+    }
 
     var isoLabel: String {
         String(format: "%.0f", iso)

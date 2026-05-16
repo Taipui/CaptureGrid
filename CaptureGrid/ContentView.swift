@@ -362,21 +362,6 @@ private struct InfoPanelView: View {
                     .foregroundStyle(.secondary)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Lens Position")
-                    Spacer()
-                    Text(viewModel.focusLabel)
-                        .foregroundStyle(.secondary)
-                }
-
-                Slider(value: $viewModel.lensPosition, in: 0...1)
-                    .tint(.white)
-                    .onChange(of: viewModel.lensPosition) { _, value in
-                        viewModel.updateLensPosition(value)
-                    }
-                    .disabled(!viewModel.isCorrectionLockEnabled)
-            }
             Button {
                 onExportTapped()
             } label: {
@@ -442,6 +427,15 @@ private struct SetPanelView: View {
                     .tint(.accentColor)
                     .onChange(of: viewModel.whiteBalanceTemperature) { _, value in
                         viewModel.updateWhiteBalanceTemperature(value)
+                    }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
+            }
+            
+            controlBlock(title: "LENS POSITION", value: viewModel.focusLabel) {
+                Slider(value: $viewModel.lensPosition, in: viewModel.focusRange)
+                    .tint(.accentColor)
+                    .onChange(of: viewModel.lensPosition) { _, value in
+                        viewModel.updateLensPosition(value)
                     }
                     .disabled(!viewModel.isCorrectionLockEnabled)
             }
