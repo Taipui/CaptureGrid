@@ -55,8 +55,6 @@ struct ContentView: View {
             // Keep the top HUD below the notch / Dynamic Island by attaching it to the top safe area.
             .safeAreaInset(edge: .top) {
                 VStack(spacing: 18) {
-                    topBar
-                    
                     GeometryReader { proxy in
                         let outerPadding: CGFloat = 16
                         let spacing: CGFloat = 12
@@ -150,35 +148,6 @@ struct ContentView: View {
                 }
             }
         }
-    }
-
-    private var topBar: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(viewModel.selectedResolutionLabel) (RAW)")
-                    .font(.system(.footnote, design: .monospaced, weight: .semibold))
-                    .foregroundStyle(.green)
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing, spacing: 6) {
-                Text(viewModel.sessionStatusTitle)
-                    .font(.caption.weight(.semibold))
-                Text(viewModel.sessionStatusDetail)
-                    .font(.caption2)
-                    .foregroundStyle(.white.opacity(0.75))
-                    .multilineTextAlignment(.trailing)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(.white.opacity(0.08), lineWidth: 1)
-        }
-        .foregroundStyle(.white)
     }
     
     struct RuleOfThirdsGridView: View {
@@ -365,9 +334,6 @@ private struct InfoPanelView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Capture Status")
                         .font(.headline)
-                    Text(viewModel.rawSupportLabel)
-                        .font(.caption)
-                        .foregroundStyle(viewModel.isRAWCaptureSupported ? .green : .orange)
                 }
 
                 Spacer()
@@ -446,7 +412,6 @@ private struct InfoPanelView: View {
 
 private struct SetPanelView: View {
     @ObservedObject var viewModel: ManualRAWCameraViewModel
-    @State private var isResolutionDialogPresented = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -487,35 +452,6 @@ private struct SetPanelView: View {
                         presetButton(3.0)
                         presetButton(5.0)
                         presetButton(10.0)
-                    }
-                }
-            }
-
-            controlBlock(title: "RESOLUTION", value: viewModel.selectedResolutionLabel) {
-                Button {
-                    isResolutionDialogPresented = true
-                } label: {
-                    HStack {
-                        Text(viewModel.selectedResolutionLabel)
-                            .font(.caption)
-                            .foregroundStyle(.white.opacity(0.9))
-                        
-                        Spacer()
-                        
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .confirmationDialog("Resolution", isPresented: $isResolutionDialogPresented) {
-                    ForEach(viewModel.resolutionOptions) { option in
-                        Button(option.label) {
-                            viewModel.selectResolution(id: option.id)
-                        }
                     }
                 }
             }

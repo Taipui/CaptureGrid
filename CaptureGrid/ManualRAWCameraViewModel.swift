@@ -12,35 +12,12 @@ import Foundation
 import SwiftUI
 import simd
 
-struct ResolutionOption: Identifiable, Hashable {
-    let dimensions: CMVideoDimensions
-
-    var id: String {
-        "\(dimensions.width)x\(dimensions.height)"
-    }
-
-    var label: String {
-        "\(dimensions.width) x \(dimensions.height)"
-    }
-
-    static func == (lhs: ResolutionOption, rhs: ResolutionOption) -> Bool {
-        lhs.dimensions.width == rhs.dimensions.width && lhs.dimensions.height == rhs.dimensions.height
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(dimensions.width)
-        hasher.combine(dimensions.height)
-    }
-}
-
 final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sendable {
     @Published var iso: Double = 100
     @Published var shutterSeconds: Double = 1.0 / 120.0
     @Published var lensPosition: Double = 1.0
     @Published var isCapturing = false
     @Published var isRAWCaptureSupported = false
-    @Published var resolutionOptions: [ResolutionOption] = []
-    @Published var selectedResolutionID: String = ""
     @Published var lastCaptureSummary: String?
     @Published var lastSavedPath: String?
     @Published var savedCaptureURLs: [URL] = []
@@ -58,14 +35,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
 
     var canCaptureRAW: Bool {
         isRAWCaptureSupported && !isCapturing
-    }
-
-    var rawSupportLabel: String {
-        isRAWCaptureSupported ? "Supported" : "Unsupported on current device/format"
-    }
-
-    var selectedResolutionLabel: String {
-        resolutionOptions.first(where: { $0.id == selectedResolutionID })?.label ?? "No resolution"
     }
 
     var isoRange: ClosedRange<Double> {
@@ -125,17 +94,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             sessionStatusTitle = "Camera unavailable"
             sessionStatusDetail = "設定からカメラ権限を有効化してください。"
             errorMessage = "カメラへのアクセスが許可されていません。"
-        }
-    }
-
-    func selectResolution(id: String) {
-        guard let device else { return }
-        let validOptions = makeResolutionOptions(for: device.activeFormat)
-        guard let option = validOptions.first(where: { $0.id == id }) else { return }
-        
-        selectedResolutionID = option.id
-        sessionQueue.async(group: nil, qos: .userInitiated, flags: []) { [weak self] in
-            self?.photoOutput.maxPhotoDimensions = option.dimensions
         }
     }
 
@@ -380,25 +338,17 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         isoOverride: Double? = nil,
         shutterOverride: Double? = nil
     ) {
-        let resolutions = makeResolutionOptions(for: device.activeFormat)
-        let selectedResolution = resolutions.first(where: { $0.id == preferredResolutionID }) ?? resolutions.last
         let publishedISO = isoOverride ?? Double(min(max(device.activeFormat.minISO, 100), device.activeFormat.maxISO))
         let publishedShutter = shutterOverride ?? CMTimeGetSeconds(clampedDuration(CMTimeMake(value: 1, timescale: 120), for: device))
 
         Task { @MainActor in
             self.isRAWCaptureSupported = !self.photoOutput.availableRawPhotoPixelFormatTypes.isEmpty
-            self.resolutionOptions = resolutions
-            self.selectedResolutionID = selectedResolution?.id ?? ""
             self.iso = publishedISO
             self.shutterSeconds = publishedShutter
             self.lensPosition = 1
             self.focusModeLabel = self.focusModeDescription(device.focusMode)
             self.sessionStatusTitle = "Manual RAW camera ready"
             self.sessionStatusDetail = "RAW(DNG) capture と camera intrinsics の取得が有効です。"
-        }
-
-        if let selectedResolution {
-            photoOutput.maxPhotoDimensions = selectedResolution.dimensions
         }
     }
 
@@ -452,21 +402,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
 
     private func clamped(_ value: Double, range: ClosedRange<Double>) -> Double {
         min(max(value, range.lowerBound), range.upperBound)
-    }
-
-    private func makeResolutionOptions(for format: AVCaptureDevice.Format) -> [ResolutionOption] {
-        var seen = Set<String>()
-        var resolutions: [ResolutionOption] = []
-        for dimensions in format.supportedMaxPhotoDimensions {
-            let key = "\(dimensions.width)x\(dimensions.height)"
-            if seen.insert(key).inserted {
-                resolutions.append(ResolutionOption(dimensions: dimensions))
-            }
-        }
-        resolutions.sort { lhs, rhs in
-            Int(lhs.dimensions.width) * Int(lhs.dimensions.height) < Int(rhs.dimensions.width) * Int(rhs.dimensions.height)
-        }
-        return resolutions
     }
 
     private func focusModeDescription(_ mode: AVCaptureDevice.FocusMode) -> String {
