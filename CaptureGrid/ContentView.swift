@@ -66,8 +66,42 @@ struct ContentView: View {
                         ZStack(alignment: .top) {
                             HStack {
                                 Spacer()
-                                sideBar
-                                    .frame(width: sideBarWidth)
+                                SideBarView(
+                                    isGridVisible: isGridVisible,
+                                    isStatusPanelVisible: isStatusPanelVisible,
+                                    isCorrectionLocked: isCorrectionLocked,
+                                    isSetPanelVisible: isSetPanelVisible,
+                                    onGridTapped: {
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                            isGridVisible.toggle()
+                                        }
+                                    },
+                                    onInfoTapped: {
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                            let nextIsStatusPanelVisible = !isStatusPanelVisible
+                                            isStatusPanelVisible = nextIsStatusPanelVisible
+                                            if nextIsStatusPanelVisible {
+                                                isSetPanelVisible = false
+                                            }
+                                        }
+                                    },
+                                    onLockTapped: {
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                            isCorrectionLocked.toggle()
+                                            viewModel.setCorrectionLockEnabled(isCorrectionLocked)
+                                        }
+                                    },
+                                    onSetTapped: {
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                            let nextIsSetPanelVisible = !isSetPanelVisible
+                                            isSetPanelVisible = nextIsSetPanelVisible
+                                            if nextIsSetPanelVisible {
+                                                isStatusPanelVisible = false
+                                            }
+                                        }
+                                    }
+                                )
+                                .frame(width: sideBarWidth)
                             }
                             .padding(.horizontal, outerPadding)
 
@@ -150,91 +184,6 @@ struct ContentView: View {
                 .stroke(.white.opacity(0.08), lineWidth: 1)
         }
         .foregroundStyle(.white)
-    }
-
-    private var sideBar: some View {
-        VStack(spacing: 14) {
-            sideButton(
-                title: "GRID",
-                systemImage: "square.grid.3x3",
-                isActive: isGridVisible
-            ) {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    isGridVisible.toggle()
-                }
-            }
-            sideButton(
-                title: "INFO",
-                systemImage: isStatusPanelVisible ? "info.circle.fill" : "info.circle",
-                isActive: isStatusPanelVisible
-            ) {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    let nextIsStatusPanelVisible = !isStatusPanelVisible
-                    isStatusPanelVisible = nextIsStatusPanelVisible
-                    if nextIsStatusPanelVisible {
-                        isSetPanelVisible = false
-                    }
-                }
-            }
-            sideButton(
-                title: "LOCK",
-                systemImage: "lock",
-                isActive: isCorrectionLocked,
-                statusText: isCorrectionLocked ? "LOCKED" : "AUTO"
-            ) {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    isCorrectionLocked.toggle()
-                    viewModel.setCorrectionLockEnabled(isCorrectionLocked)
-                }
-            }
-            sideButton(
-                title: "SET",
-                systemImage: "slider.horizontal.3",
-                isActive: isSetPanelVisible
-            ) {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    let nextIsSetPanelVisible = !isSetPanelVisible
-                    isSetPanelVisible = nextIsSetPanelVisible
-                    if nextIsSetPanelVisible {
-                        isStatusPanelVisible = false
-                    }
-                }
-            }
-        }
-    }
-
-    private func sideButton(
-        title: String,
-        systemImage: String,
-        isActive: Bool = false,
-        statusText: String? = nil,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: systemImage)
-                    .font(.headline)
-                
-                Text(title)
-                    .font(.system(size: 10, weight: .bold))
-                    .tracking(0.5)
-                
-                if let statusText {
-                    Text(statusText)
-                        .font(.system(size: 8, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
-                }
-            }
-            .foregroundStyle(isActive ? Color.accentColor : .white)
-            .frame(width: 56, height: 56)
-            .background(Color.black.opacity(0.52))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isActive ? Color.accentColor : .white.opacity(0.12), lineWidth: 1)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .buttonStyle(.plain)
     }
     
     struct RuleOfThirdsGridView: View {
@@ -358,6 +307,86 @@ func makeZip(from urls: [URL]) throws -> URL {
     }
 
     return zipURL
+}
+
+private struct SideBarView: View {
+    let isGridVisible: Bool
+    let isStatusPanelVisible: Bool
+    let isCorrectionLocked: Bool
+    let isSetPanelVisible: Bool
+    
+    let onGridTapped: () -> Void
+    let onInfoTapped: () -> Void
+    let onLockTapped: () -> Void
+    let onSetTapped: () -> Void
+    
+    var body: some View {
+        VStack(spacing: 14) {
+            sideButton(
+                title: "GRID",
+                systemImage: "square.grid.3x3",
+                isActive: isGridVisible
+            ) {
+                onGridTapped()
+            }
+            sideButton(
+                title: "INFO",
+                systemImage: isStatusPanelVisible ? "info.circle.fill" : "info.circle",
+                isActive: isStatusPanelVisible
+            ) {
+                onInfoTapped()
+            }
+            sideButton(
+                title: "LOCK",
+                systemImage: "lock",
+                isActive: isCorrectionLocked,
+                statusText: isCorrectionLocked ? "LOCKED" : "AUTO"
+            ) {
+                onLockTapped()
+            }
+            sideButton(
+                title: "SET",
+                systemImage: "slider.horizontal.3",
+                isActive: isSetPanelVisible
+            ) {
+                onSetTapped()
+            }
+        }
+    }
+    
+    private func sideButton(
+        title: String,
+        systemImage: String,
+        isActive: Bool = false,
+        statusText: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.headline)
+                
+                Text(title)
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.5)
+                
+                if let statusText {
+                    Text(statusText)
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            .foregroundStyle(isActive ? Color.accentColor : .white)
+            .frame(width: 56, height: 56)
+            .background(Color.black.opacity(0.52))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(isActive ? Color.accentColor : .white.opacity(0.12), lineWidth: 1)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
 }
 
 private struct InfoPanelView: View {
