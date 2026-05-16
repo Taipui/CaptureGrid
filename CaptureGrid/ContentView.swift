@@ -335,15 +335,6 @@ private struct InfoPanelView: View {
                     Text("Capture Status")
                         .font(.headline)
                 }
-
-                Spacer()
-
-                Button("Furthest") {
-                    viewModel.lockFocusToFurthestDistance()
-                }
-                .buttonStyle(.bordered)
-                .tint(.white)
-                .disabled(!viewModel.isCorrectionLockEnabled)
             }
 
             LabeledContent("Intrinsics") {

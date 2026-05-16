@@ -126,12 +126,6 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         applyWhiteBalanceLock()
     }
 
-    func lockFocusToFurthestDistance() {
-        lensPosition = 1
-        guard isCorrectionLockEnabled else { return }
-        applyFocusLock()
-    }
-
     func captureRAWPhoto() {
         guard canCaptureRAW else { return }
         isCapturing = true
