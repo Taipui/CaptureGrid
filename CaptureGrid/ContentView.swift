@@ -323,7 +323,12 @@ struct ContentView: View {
             }
         }
         .padding(18)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+        }
+        .foregroundStyle(.white)
     }
     
     private func presetButton(_ seconds: Double) -> some View {
