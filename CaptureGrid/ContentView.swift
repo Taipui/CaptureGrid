@@ -437,6 +437,15 @@ private struct SetPanelView: View {
                     .disabled(!viewModel.isCorrectionLockEnabled)
             }
             
+            controlBlock(title: "WHITE BALANCE", value: "\(Int(viewModel.whiteBalanceTemperature))K") {
+                Slider(value: $viewModel.whiteBalanceTemperature, in: 2500...8000, step: 50)
+                    .tint(.accentColor)
+                    .onChange(of: viewModel.whiteBalanceTemperature) { _, value in
+                        viewModel.updateWhiteBalanceTemperature(value)
+                    }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
+            }
+            
             controlBlock(
                 title: "INTERVAL",
                 value: "\(String(format: "%.1f", viewModel.intervalSeconds))s"

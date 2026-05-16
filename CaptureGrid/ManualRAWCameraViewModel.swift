@@ -16,6 +16,7 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
     @Published var iso: Double = 100
     @Published var shutterSeconds: Double = 1.0 / 120.0
     @Published var lensPosition: Double = 1.0
+    @Published var whiteBalanceTemperature: Double = 5000
     @Published var isCapturing = false
     @Published var isRAWCaptureSupported = false
     @Published var lastCaptureSummary: String?
@@ -113,6 +114,12 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
         lensPosition = clamped(value, range: 0...1)
         guard isCorrectionLockEnabled else { return }
         applyFocusLock()
+    }
+    
+    func updateWhiteBalanceTemperature(_ temperature: Double) {
+        whiteBalanceTemperature = temperature
+        guard isCorrectionLockEnabled else { return }
+        applyWhiteBalanceLock()
     }
 
     func lockFocusToFurthestDistance() {
@@ -387,6 +394,42 @@ final class ManualRAWCameraViewModel: NSObject, ObservableObject, @unchecked Sen
             }
         }
     }
+    
+    private func applyWhiteBalanceLock() {
+        sessionQueue.async(group: nil, qos: .userInitiated, flags: []) { [weak self] in
+            guard let self, let device = self.device, device.isWhiteBalanceModeSupported(.locked) else { return }
+
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+
+                let values = AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(
+                    temperature: Float(self.whiteBalanceTemperature),
+                    tint: 0
+                )
+
+                var gains = device.deviceWhiteBalanceGains(for: values)
+                gains = self.clampedWhiteBalanceGains(gains, for: device)
+
+                device.setWhiteBalanceModeLocked(with: gains, completionHandler: nil)
+            } catch {
+                Task { @MainActor in
+                    self.errorMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func clampedWhiteBalanceGains(
+        _ gains: AVCaptureDevice.WhiteBalanceGains,
+        for device: AVCaptureDevice
+    ) -> AVCaptureDevice.WhiteBalanceGains {
+        AVCaptureDevice.WhiteBalanceGains(
+            redGain: min(max(1.0, gains.redGain), device.maxWhiteBalanceGain),
+            greenGain: min(max(1.0, gains.greenGain), device.maxWhiteBalanceGain),
+            blueGain: min(max(1.0, gains.blueGain), device.maxWhiteBalanceGain)
+        )
+    }
 
     private func secondsToCMTime(_ seconds: Double, device: AVCaptureDevice) -> CMTime {
         let desired = CMTime(seconds: seconds, preferredTimescale: 1_000_000_000)
@@ -496,6 +539,8 @@ extension ManualRAWCameraViewModel: AVCaptureVideoDataOutputSampleBufferDelegate
         let currentISO = Double(device.iso)
         let currentShutter = CMTimeGetSeconds(device.exposureDuration)
         let currentLens = Double(device.lensPosition)
+        let currentWhiteBalanceValues = device.temperatureAndTintValues(for: device.deviceWhiteBalanceGains)
+        let currentWhiteBalanceTemperature = Double(currentWhiteBalanceValues.temperature)
         let currentFocusModeLabel = self.focusModeDescription(device.focusMode)
         
         var capturedMatrix: matrix_float3x3?
@@ -530,6 +575,7 @@ extension ManualRAWCameraViewModel: AVCaptureVideoDataOutputSampleBufferDelegate
                 self.iso = currentISO
                 self.shutterSeconds = currentShutter
                 self.lensPosition = currentLens
+                self.whiteBalanceTemperature = currentWhiteBalanceTemperature
             }
             self.focusModeLabel = currentFocusModeLabel
         }
