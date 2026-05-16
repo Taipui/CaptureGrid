@@ -29,7 +29,17 @@ struct ContentView: View {
                     Spacer()
 
                     if !isSetPanelVisible && isStatusPanelVisible {
-                        compactInfoPanel
+                        InfoPanelView(
+                            viewModel: viewModel,
+                            onExportTapped: {
+                                do {
+                                    let zipURL = try makeZip(from: viewModel.savedCaptureURLs)
+                                    exportURL = zipURL
+                                    isShowingShareSheet = true
+                                } catch {
+                                    viewModel.errorMessage = error.localizedDescription
+                                }
+                            })
                             .padding(.horizontal, 16)
                             .padding(.bottom, 14)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -251,96 +261,6 @@ struct ContentView: View {
         }
     }
 
-    private var compactInfoPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Capture Status")
-                        .font(.headline)
-                    Text(viewModel.rawSupportLabel)
-                        .font(.caption)
-                        .foregroundStyle(viewModel.isRAWCaptureSupported ? .green : .orange)
-                }
-
-                Spacer()
-
-                Button("Furthest") {
-                    viewModel.lockFocusToFurthestDistance()
-                }
-                .buttonStyle(.bordered)
-                .tint(.white)
-                .disabled(!viewModel.isCorrectionLockEnabled)
-            }
-
-            LabeledContent("Intrinsics") {
-                Text(viewModel.intrinsicsLabel)
-                    .font(.caption)
-                    .multilineTextAlignment(.trailing)
-            }
-
-            LabeledContent("Saved") {
-                Text("\(viewModel.savedCaptureURLs.count) captures")
-                    .foregroundStyle(.secondary)
-            }
-
-            LabeledContent("Focus Mode") {
-                Text(viewModel.focusModeLabel)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Lens Position")
-                    Spacer()
-                    Text(viewModel.focusLabel)
-                        .foregroundStyle(.secondary)
-                }
-
-                Slider(value: $viewModel.lensPosition, in: 0...1)
-                    .tint(.white)
-                    .onChange(of: viewModel.lensPosition) { _, value in
-                        viewModel.updateLensPosition(value)
-                    }
-                    .disabled(!viewModel.isCorrectionLockEnabled)
-            }
-            Button {
-                do {
-                    let zipURL = try makeZip(from: viewModel.savedCaptureURLs)
-                    exportURL = zipURL
-                    isShowingShareSheet = true
-                } catch {
-                    viewModel.errorMessage = error.localizedDescription
-                }
-            } label: {
-                HStack {
-                    Image(systemName: "archivebox")
-                    Text("ZIP EXPORT")
-                        .fontWeight(.semibold)
-                    Spacer()
-                    Text("\(viewModel.savedCaptureURLs.count)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 10)
-            }
-            .buttonStyle(.bordered)
-            .disabled(viewModel.savedCaptureURLs.isEmpty)
-
-            if let errorMessage = viewModel.errorMessage {
-                Text(errorMessage)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
-        }
-        .padding(16)
-        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(.white.opacity(0.08), lineWidth: 1)
-        }
-        .foregroundStyle(.white)
-    }
-
     private var bottomControlSection: some View {
         VStack {
             HStack {
@@ -438,6 +358,95 @@ func makeZip(from urls: [URL]) throws -> URL {
     }
 
     return zipURL
+}
+
+private struct InfoPanelView: View {
+    @ObservedObject var viewModel: ManualRAWCameraViewModel
+    let onExportTapped: () -> Void
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Capture Status")
+                        .font(.headline)
+                    Text(viewModel.rawSupportLabel)
+                        .font(.caption)
+                        .foregroundStyle(viewModel.isRAWCaptureSupported ? .green : .orange)
+                }
+
+                Spacer()
+
+                Button("Furthest") {
+                    viewModel.lockFocusToFurthestDistance()
+                }
+                .buttonStyle(.bordered)
+                .tint(.white)
+                .disabled(!viewModel.isCorrectionLockEnabled)
+            }
+
+            LabeledContent("Intrinsics") {
+                Text(viewModel.intrinsicsLabel)
+                    .font(.caption)
+                    .multilineTextAlignment(.trailing)
+            }
+
+            LabeledContent("Saved") {
+                Text("\(viewModel.savedCaptureURLs.count) captures")
+                    .foregroundStyle(.secondary)
+            }
+
+            LabeledContent("Focus Mode") {
+                Text(viewModel.focusModeLabel)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Lens Position")
+                    Spacer()
+                    Text(viewModel.focusLabel)
+                        .foregroundStyle(.secondary)
+                }
+
+                Slider(value: $viewModel.lensPosition, in: 0...1)
+                    .tint(.white)
+                    .onChange(of: viewModel.lensPosition) { _, value in
+                        viewModel.updateLensPosition(value)
+                    }
+                    .disabled(!viewModel.isCorrectionLockEnabled)
+            }
+            Button {
+                onExportTapped()
+            } label: {
+                HStack {
+                    Image(systemName: "archivebox")
+                    Text("ZIP EXPORT")
+                        .fontWeight(.semibold)
+                    Spacer()
+                    Text("\(viewModel.savedCaptureURLs.count)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 10)
+            }
+            .buttonStyle(.bordered)
+            .disabled(viewModel.savedCaptureURLs.isEmpty)
+
+            if let errorMessage = viewModel.errorMessage {
+                Text(errorMessage)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
+        }
+        .padding(16)
+        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+        }
+        .foregroundStyle(.white)
+    }
 }
 
 private struct SetPanelView: View {
